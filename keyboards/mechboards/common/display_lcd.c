@@ -19,6 +19,13 @@
 #define LCD_WIDTH 135
 #define LCD_SPLASH_DURATION 7000
 
+// Turn the LCD backlight off after this many ms without input; 0 disables.
+// Kept separate from QUANTUM_PAINTER_DISPLAY_TIMEOUT, which is set to 0 to
+// disable Quantum Painter's own power-off handling.
+#ifndef LCD_BACKLIGHT_TIMEOUT
+#    define LCD_BACKLIGHT_TIMEOUT 30000
+#endif
+
 #ifndef LCD_OFFSET_X
 #    define LCD_OFFSET_X 52
 #endif
@@ -407,6 +414,23 @@ void display_task_kb(void) {
         ui_hsv      = last_hsv;
         display_ui_init();
     }
+
+#if LCD_BACKLIGHT_TIMEOUT > 0
+    // Backlight level is synced to the other half over split transport.
+    if (is_keyboard_master()) {
+        static uint8_t saved_bl = 255;
+
+        if (last_input_activity_elapsed() > LCD_BACKLIGHT_TIMEOUT) {
+            if (saved_bl == 255) {
+                saved_bl = get_backlight_level();
+                backlight_level_noeeprom(0);
+            }
+        } else if (saved_bl != 255) {
+            backlight_level_noeeprom(saved_bl);
+            saved_bl = 255;
+        }
+    }
+#endif
 
     static uint32_t timer = 0;
 
